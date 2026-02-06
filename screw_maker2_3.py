@@ -1749,7 +1749,7 @@ class Ui_ScrewMaker(object):
 
     self.layoutWidget2 = QtGui.QWidget(ScrewMaker)
     #self.layoutWidget2.setGeometry(QtCore.QRect(10, 200, 321, 83))
-    self.layoutWidget2.setGeometry(QtCore.QRect(3, 200, 321, 120))
+    self.layoutWidget2.setGeometry(QtCore.QRect(3, 200, 321, 140))
     self.layoutWidget2.setObjectName(_fromUtf8("layoutWidget2"))
     self.verticalLayout_3 = QtGui.QVBoxLayout(self.layoutWidget2)
     #self.verticalLayout_3.setMargin(0)
@@ -1764,6 +1764,9 @@ class Ui_ScrewMaker(object):
     self.RealThread = QtGui.QRadioButton(self.layoutWidget2)
     self.RealThread.setObjectName(_fromUtf8("RealThread"))
     self.verticalLayout_3.addWidget(self.RealThread)
+    self.PrintThread = QtGui.QRadioButton(self.layoutWidget2)
+    self.PrintThread.setObjectName(_fromUtf8("PrintThread"))
+    self.verticalLayout_3.addWidget(self.PrintThread)
     self.MessageLabel = QtGui.QLabel(ScrewMaker)
     self.MessageLabel.setGeometry(QtCore.QRect(10, 10, 411, 21))
     self.MessageLabel.setProperty("Empty_text", _fromUtf8(""))
@@ -1776,6 +1779,7 @@ class Ui_ScrewMaker(object):
     self.simpThread = self.SimpleScrew.isChecked()
     self.symThread = self.SymbolThread.isChecked()
     self.rThread = self.RealThread.isChecked()
+    self.pThread = self.PrintThread.isChecked()
     
     self.theScrew = Screw()
 
@@ -1938,6 +1942,7 @@ class Ui_ScrewMaker(object):
     self.SimpleScrew.setText(QtGui.QApplication.translate("ScrewMaker", "Simple Screw (no thread at all!)", None))
     self.SymbolThread.setText(QtGui.QApplication.translate("ScrewMaker", "Symbol Thread (not implemented yet)", None))
     self.RealThread.setText(QtGui.QApplication.translate("ScrewMaker", "Real Thread (takes time, memory intensive)\nMay not work for all screws!", None))
+    self.PrintThread.setText(QtGui.QApplication.translate("ScrewMaker", "3D Print Thread (FDM, larger profile)", None))
     self.MessageLabel.setText(QtGui.QApplication.translate("ScrewMaker", "Select your screw type", None))
     self.MessageLabel.setProperty("Errortext", QtGui.QApplication.translate("ScrewMaker", "Combination not implemented", None))
     self.MessageLabel.setProperty("OK_text", QtGui.QApplication.translate("ScrewMaker", "Screw is made", None))
@@ -1964,6 +1969,8 @@ class Ui_ScrewMaker(object):
       threadType = 'symbol'
     if self.RealThread.isChecked():
       threadType = 'real'
+    if self.PrintThread.isChecked():
+      threadType = 'real_print'
       
     ND_text = str(self.NominalDiameter.currentText())
     NL_text = str(self.NominalLength.currentText())
@@ -2006,6 +2013,24 @@ class Screw(object):
       self.circleAxis = Base.Vector(0.0,0.0,1.0)
     else:
       self.circleAxis = Base.Vector(0.0,0.0,-1.0)
+
+    self.threadProfile = 'iso'
+    self.printThreadDefaults = {
+      'height_scale': 1.2,
+      'clearance': 0.2
+    }
+
+  def _thread_profile_values(self, P, is_inner):
+    H = P * math.cos(math.radians(30))
+    r_adjust = 0.0
+    if self.threadProfile == 'print':
+      H *= self.printThreadDefaults['height_scale']
+      clearance = self.printThreadDefaults['clearance']
+      if is_inner:
+        r_adjust = clearance / 2.0
+      else:
+        r_adjust = -clearance / 2.0
+    return H, r_adjust
   
   def check_Data(self, ST_text, ND_text, NL_text):
     #FreeCAD.Console.PrintMessage("Data checking" + NL_text + "\n")
@@ -2256,10 +2281,14 @@ class Screw(object):
     #self.simpThread = self.SimpleScrew.isChecked()
     #self.symThread = self.SymbolThread.isChecked()
     #self.rThread = self.RealThread.isChecked()
-    if threadType == 'real':
+    if threadType in ['real', 'real_print']:
       self.rThread = True
     else:
       self.rThread = False
+    if threadType == 'real_print':
+      self.threadProfile = 'print'
+    else:
+      self.threadProfile = 'iso'
     
     if self.objAvailable:
       try:
@@ -4272,8 +4301,8 @@ class Screw(object):
       halfturn = False
       bot_off = 0.0 # nominal length
 
-    H=P*math.cos(math.radians(30)) # Gewindetiefe H
-    r=d/2.0
+    H, r_adjust = self._thread_profile_values(P, False)
+    r = d / 2.0 + r_adjust
     
     # helix = Part.makeHelix(P,P,d*511/1000.0,0) # make just one turn, length is identical to pitch
     helix = Part.makeHelix(P,P,d*self.Tuner/1000.0,0) # make just one turn, length is identical to pitch
@@ -4566,8 +4595,8 @@ class Screw(object):
     else:
       fuzzyValue = 0.0
 
-    H=P*math.cos(math.radians(30)) # Gewindetiefe H
-    r=d/2.0
+    H, r_adjust = self._thread_profile_values(P, True)
+    r = d / 2.0 + r_adjust
     
     
     helix = Part.makeHelix(P,P,d*self.Tuner/1000.0,0) # make just one turn, length is identical to pitch
@@ -5499,4 +5528,3 @@ def main():
 
 if __name__ == '__main__':
   main()
-
